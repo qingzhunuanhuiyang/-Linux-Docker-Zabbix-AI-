@@ -1,0 +1,1149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="第一个 Docker 部署成功纪念页 —— 从 docker build 到容器真正跑起来。" />
+    <title>Docker 部署成功 · Deploy #001</title>
+    <style>
+        :root {
+            --bg: #07060f;
+            --panel: rgba(255, 255, 255, 0.035);
+            --panel-strong: rgba(255, 255, 255, 0.06);
+            --gold: #d4a867;
+            --gold-light: #f3d08a;
+            --purple: #8b5cf6;
+            --green: #55efb0;
+            --cyan: #7dd3fc;
+            --text: #f2f0f9;
+            --muted: #9c96b4;
+            --line: rgba(255, 255, 255, 0.09);
+            --radius: 22px;
+            --mono: 'Cascadia Code', 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        body {
+            min-height: 100vh;
+            background: var(--bg);
+            color: var(--text);
+            font-family: -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            overflow-x: hidden;
+            position: relative;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* ===== 背景光晕 ===== */
+        body::before {
+            content: '';
+            position: fixed;
+            top: -35%;
+            left: -15%;
+            width: 75vw;
+            height: 75vw;
+            background: radial-gradient(circle at 40% 40%, rgba(212, 168, 67, 0.13), transparent 62%);
+            filter: blur(20px);
+            pointer-events: none;
+            z-index: 0;
+            animation: breathe 14s ease-in-out infinite alternate;
+        }
+
+        body::after {
+            content: '';
+            position: fixed;
+            bottom: -40%;
+            right: -20%;
+            width: 80vw;
+            height: 80vw;
+            background: radial-gradient(circle at 60% 50%, rgba(139, 92, 246, 0.13), transparent 62%);
+            filter: blur(20px);
+            pointer-events: none;
+            z-index: 0;
+            animation: breathe 18s ease-in-out infinite alternate-reverse;
+        }
+
+        @keyframes breathe {
+            0% { transform: scale(1) translate(0, 0); opacity: 0.55; }
+            100% { transform: scale(1.15) translate(4%, 3%); opacity: 1; }
+        }
+
+        /* 细网格 */
+        .grid-overlay {
+            position: fixed;
+            inset: 0;
+            background-image:
+                linear-gradient(rgba(255, 255, 255, 0.022) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
+            background-size: 68px 68px;
+            -webkit-mask-image: radial-gradient(ellipse 75% 62% at 50% 34%, #000 0%, transparent 78%);
+            mask-image: radial-gradient(ellipse 75% 62% at 50% 34%, #000 0%, transparent 78%);
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        #confetti {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 90;
+        }
+
+        .page {
+            position: relative;
+            z-index: 1;
+            max-width: 1240px;
+            margin: 0 auto;
+            padding: 34px 28px 56px;
+        }
+
+        /* ===== 顶栏 ===== */
+        .topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-family: var(--mono);
+            font-size: 13px;
+            letter-spacing: 0.16em;
+            color: var(--muted);
+            text-transform: uppercase;
+        }
+
+        .brand-mark {
+            display: grid;
+            place-items: center;
+            width: 34px;
+            height: 34px;
+            border-radius: 11px;
+            background: linear-gradient(145deg, rgba(212, 168, 67, 0.22), rgba(139, 92, 246, 0.16));
+            border: 1px solid rgba(212, 168, 67, 0.28);
+            font-size: 17px;
+            box-shadow: 0 6px 22px rgba(0, 0, 0, 0.35);
+        }
+
+        .brand b {
+            color: var(--text);
+            font-weight: 600;
+        }
+
+        .brand .brand-dot {
+            color: var(--gold);
+        }
+
+        .run-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 9px;
+            padding: 8px 16px;
+            border-radius: 999px;
+            border: 1px solid rgba(85, 239, 176, 0.18);
+            background: rgba(85, 239, 176, 0.06);
+            color: #a9f5d0;
+            font-size: 12.5px;
+            letter-spacing: 0.03em;
+            font-family: var(--mono);
+            white-space: nowrap;
+        }
+
+        .pulse {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--green);
+            box-shadow: 0 0 0 0 rgba(85, 239, 176, 0.6);
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(85, 239, 176, 0.55); }
+            70% { box-shadow: 0 0 0 9px rgba(85, 239, 176, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(85, 239, 176, 0); }
+        }
+
+        /* ===== Hero ===== */
+        .hero {
+            display: grid;
+            grid-template-columns: 1.12fr 0.88fr;
+            align-items: center;
+            gap: 40px;
+            padding: 66px 0 54px;
+        }
+
+        .kicker {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-family: var(--mono);
+            font-size: 11.5px;
+            letter-spacing: 0.24em;
+            color: var(--gold);
+            text-transform: uppercase;
+        }
+
+        .kicker::before {
+            content: '';
+            width: 34px;
+            height: 1px;
+            background: linear-gradient(90deg, var(--gold), transparent);
+        }
+
+        h1 {
+            margin: 22px 0 20px;
+            font-size: clamp(42px, 5.6vw, 74px);
+            line-height: 1.04;
+            letter-spacing: -0.025em;
+            font-weight: 800;
+        }
+
+        h1 em {
+            font-style: normal;
+            background: linear-gradient(120deg, #fff1cf 0%, var(--gold) 42%, #b98a44 75%, var(--gold-light) 100%);
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .lead {
+            max-width: 540px;
+            color: var(--muted);
+            font-size: 15.5px;
+            line-height: 1.85;
+        }
+
+        .lead code {
+            font-family: var(--mono);
+            font-size: 13.5px;
+            color: var(--gold-light);
+            background: rgba(212, 168, 67, 0.09);
+            border: 1px solid rgba(212, 168, 67, 0.14);
+            border-radius: 6px;
+            padding: 2px 7px;
+        }
+
+        .actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 14px;
+            margin-top: 34px;
+        }
+
+        button {
+            font: inherit;
+            cursor: pointer;
+            border: none;
+            border-radius: 999px;
+            padding: 14px 28px;
+            font-size: 14px;
+            letter-spacing: 0.03em;
+            transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease, background 0.25s ease;
+        }
+
+        .btn-primary {
+            color: #1a1206;
+            font-weight: 700;
+            background: linear-gradient(135deg, #f7e0ad, var(--gold) 55%, #b9883f);
+            box-shadow: 0 10px 34px rgba(212, 168, 67, 0.28);
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 16px 42px rgba(212, 168, 67, 0.36);
+        }
+
+        .btn-primary:active { transform: translateY(0) scale(0.98); }
+
+        .btn-ghost {
+            color: var(--text);
+            background: rgba(255, 255, 255, 0.035);
+            border: 1px solid var(--line);
+        }
+
+        .btn-ghost:hover {
+            transform: translateY(-2px);
+            border-color: rgba(212, 168, 67, 0.4);
+            background: rgba(212, 168, 67, 0.08);
+        }
+
+        /* ===== 右侧成功徽章 ===== */
+        .hero-visual {
+            display: grid;
+            place-items: center;
+            min-height: 360px;
+        }
+
+        .ring {
+            position: relative;
+            width: min(100%, 380px);
+            aspect-ratio: 1;
+            border-radius: 50%;
+        }
+
+        .ring::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: 50%;
+            background: conic-gradient(from 0deg,
+                rgba(212, 168, 67, 0.08),
+                var(--gold) 22%,
+                rgba(139, 92, 246, 0.85) 48%,
+                rgba(125, 211, 252, 0.5) 66%,
+                rgba(212, 168, 67, 0.08));
+            animation: spin 9s linear infinite;
+            box-shadow: 0 0 80px rgba(212, 168, 67, 0.12);
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .ring-glass {
+            position: absolute;
+            inset: 3px;
+            border-radius: 50%;
+            background:
+                radial-gradient(circle at 50% 30%, rgba(212, 168, 67, 0.13), transparent 58%),
+                radial-gradient(circle at 60% 80%, rgba(139, 92, 246, 0.1), transparent 60%),
+                linear-gradient(180deg, rgba(18, 15, 34, 0.97), rgba(9, 8, 18, 0.98));
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            display: grid;
+            place-items: center;
+            overflow: hidden;
+        }
+
+        .ring-glass::before {
+            content: '';
+            position: absolute;
+            inset: 14%;
+            border-radius: 50%;
+            border: 1px dashed rgba(255, 255, 255, 0.08);
+        }
+
+        .whale {
+            font-size: clamp(74px, 11vw, 112px);
+            line-height: 1;
+            filter: drop-shadow(0 14px 30px rgba(0, 0, 0, 0.55)) drop-shadow(0 0 26px rgba(212, 168, 67, 0.2));
+            animation: float 5s ease-in-out infinite;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(-6px) rotate(-2deg); }
+            50% { transform: translateY(8px) rotate(2deg); }
+        }
+
+        .check-badge {
+            position: absolute;
+            right: 13%;
+            bottom: 16%;
+            width: 62px;
+            height: 62px;
+            border-radius: 50%;
+            display: grid;
+            place-items: center;
+            font-size: 25px;
+            color: #07130d;
+            background: linear-gradient(145deg, #9df7c8, #35d68c);
+            box-shadow: 0 0 34px rgba(85, 239, 176, 0.45), 0 8px 22px rgba(0, 0, 0, 0.35);
+            animation: badgeIn 0.9s cubic-bezier(0.2, 1.4, 0.4, 1) 0.4s both;
+        }
+
+        @keyframes badgeIn {
+            from { transform: scale(0) rotate(-90deg); opacity: 0; }
+            to { transform: scale(1) rotate(0); opacity: 1; }
+        }
+
+        .orbit {
+            position: absolute;
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--gold);
+            box-shadow: 0 0 14px rgba(212, 168, 67, 0.8);
+            top: 8%;
+            left: 50%;
+            transform-origin: 50% 168px;
+            animation: orbit 11s linear infinite;
+        }
+
+        .orbit.o2 {
+            background: var(--purple);
+            box-shadow: 0 0 14px rgba(139, 92, 246, 0.8);
+            top: auto;
+            bottom: 9%;
+            animation-duration: 15s;
+            animation-direction: reverse;
+            transform-origin: 50% -160px;
+        }
+
+        @keyframes orbit {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        /* ===== 数据条 ===== */
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 16px;
+            margin-bottom: 40px;
+        }
+
+        .stat {
+            position: relative;
+            padding: 20px 22px;
+            border-radius: 16px;
+            background: var(--panel);
+            border: 1px solid var(--line);
+            overflow: hidden;
+            transition: transform 0.3s ease, border-color 0.3s ease, background 0.3s ease;
+        }
+
+        .stat::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, rgba(212, 168, 67, 0.45), transparent);
+        }
+
+        .stat:hover {
+            transform: translateY(-4px);
+            border-color: rgba(212, 168, 67, 0.3);
+            background: rgba(212, 168, 67, 0.055);
+        }
+
+        .stat-label {
+            font-family: var(--mono);
+            font-size: 10.5px;
+            letter-spacing: 0.16em;
+            color: #77718e;
+            text-transform: uppercase;
+        }
+
+        .stat-value {
+            margin-top: 10px;
+            font-family: var(--mono);
+            font-size: clamp(20px, 2.2vw, 26px);
+            font-weight: 600;
+            color: var(--gold-light);
+            letter-spacing: -0.01em;
+        }
+
+        .stat-value small {
+            font-size: 12px;
+            font-weight: 400;
+            color: var(--muted);
+            letter-spacing: 0.02em;
+        }
+
+        /* ===== 主体两栏 ===== */
+        .main-grid {
+            display: grid;
+            grid-template-columns: 1.06fr 0.94fr;
+            gap: 20px;
+            align-items: start;
+        }
+
+        .card {
+            background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.015));
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+            overflow: hidden;
+            box-shadow: 0 24px 70px rgba(0, 0, 0, 0.35);
+        }
+
+        /* 终端 */
+        .term-bar {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 13px 17px;
+            background: rgba(255, 255, 255, 0.03);
+            border-bottom: 1px solid var(--line);
+        }
+
+        .term-dots {
+            display: flex;
+            gap: 7px;
+        }
+
+        .term-dots span {
+            width: 11px;
+            height: 11px;
+            border-radius: 50%;
+        }
+
+        .dot-red { background: #ff5f57; }
+        .dot-yellow { background: #febc2e; }
+        .dot-green { background: #28c840; }
+
+        .term-title {
+            margin-left: 8px;
+            font-family: var(--mono);
+            font-size: 11.5px;
+            color: #837d9b;
+            letter-spacing: 0.08em;
+        }
+
+        .term-badge {
+            margin-left: auto;
+            font-family: var(--mono);
+            font-size: 10px;
+            letter-spacing: 0.12em;
+            color: var(--green);
+            border: 1px solid rgba(85, 239, 176, 0.22);
+            background: rgba(85, 239, 176, 0.07);
+            border-radius: 6px;
+            padding: 3px 9px;
+        }
+
+        .term-body {
+            min-height: 388px;
+            max-height: 430px;
+            overflow-y: auto;
+            padding: 20px 20px 24px;
+            font-family: var(--mono);
+            font-size: 13px;
+            line-height: 1.95;
+            color: #c9c4dd;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
+        }
+
+        .term-body::-webkit-scrollbar { width: 6px; }
+        .term-body::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 99px; }
+
+        .term-line {
+            white-space: pre-wrap;
+            word-break: break-word;
+            animation: lineIn 0.35s ease both;
+        }
+
+        @keyframes lineIn {
+            from { opacity: 0; transform: translateY(4px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .prompt { color: var(--gold); }
+        .cmd { color: #f4eddc; }
+        .dim { color: #6f6986; }
+        .cyan { color: var(--cyan); }
+        .table-head { color: #a49db9; letter-spacing: 0.02em; }
+        .table { color: #8c86a3; }
+        .ok { color: var(--green); font-weight: 600; }
+
+        .cursor {
+            display: inline-block;
+            width: 7px;
+            height: 15px;
+            margin-left: 2px;
+            vertical-align: -2px;
+            background: var(--gold);
+            animation: blink 1s steps(1) infinite;
+        }
+
+        @keyframes blink {
+            0%, 49% { opacity: 1; }
+            50%, 100% { opacity: 0; }
+        }
+
+        /* 步骤 */
+        .steps-card { padding: 26px 26px 14px; }
+
+        .card-head {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 22px;
+        }
+
+        .card-head h2 {
+            font-size: 16px;
+            font-weight: 700;
+            letter-spacing: 0.02em;
+        }
+
+        .card-head span {
+            font-family: var(--mono);
+            font-size: 10.5px;
+            letter-spacing: 0.14em;
+            color: #77718e;
+            text-transform: uppercase;
+        }
+
+        .step {
+            position: relative;
+            display: grid;
+            grid-template-columns: 38px 1fr;
+            gap: 16px;
+            padding-bottom: 24px;
+        }
+
+        .step:last-child { padding-bottom: 8px; }
+
+        .step::before {
+            content: '';
+            position: absolute;
+            left: 18.5px;
+            top: 38px;
+            bottom: 0;
+            width: 1px;
+            background: linear-gradient(180deg, rgba(212, 168, 67, 0.4), rgba(255, 255, 255, 0.05));
+        }
+
+        .step:last-child::before { display: none; }
+
+        .step-node {
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            display: grid;
+            place-items: center;
+            font-size: 14px;
+            color: var(--green);
+            background: rgba(85, 239, 176, 0.07);
+            border: 1px solid rgba(85, 239, 176, 0.28);
+            box-shadow: inset 0 0 18px rgba(85, 239, 176, 0.08);
+        }
+
+        .step-body h3 {
+            font-size: 14.5px;
+            font-weight: 600;
+            margin-bottom: 7px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .step-body h3 code {
+            font-family: var(--mono);
+            font-size: 10.5px;
+            font-weight: 400;
+            color: var(--gold-light);
+            background: rgba(212, 168, 67, 0.08);
+            border: 1px solid rgba(212, 168, 67, 0.14);
+            border-radius: 5px;
+            padding: 2px 7px;
+            letter-spacing: 0.02em;
+        }
+
+        .step-body p {
+            font-size: 13px;
+            line-height: 1.75;
+            color: var(--muted);
+        }
+
+        .step-time {
+            font-family: var(--mono);
+            font-size: 10.5px;
+            color: #6f6986;
+            letter-spacing: 0.08em;
+            margin-top: 8px;
+        }
+
+        .http-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-family: var(--mono);
+            font-size: 11px;
+            color: var(--green);
+            background: rgba(85, 239, 176, 0.07);
+            border: 1px solid rgba(85, 239, 176, 0.18);
+            border-radius: 999px;
+            padding: 4px 11px;
+            margin-top: 9px;
+        }
+
+        /* ===== 页脚 ===== */
+        footer {
+            margin-top: 44px;
+            padding-top: 22px;
+            border-top: 1px solid rgba(255, 255, 255, 0.06);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            font-family: var(--mono);
+            font-size: 10.5px;
+            letter-spacing: 0.14em;
+            color: #6c6683;
+            text-transform: uppercase;
+        }
+
+        footer b {
+            color: var(--gold);
+            font-weight: 500;
+        }
+
+        .footer-tag {
+            color: #8c86a3;
+            letter-spacing: 0.06em;
+            text-transform: none;
+        }
+
+        /* ===== 响应式 ===== */
+        @media (max-width: 1000px) {
+            .hero {
+                grid-template-columns: 1fr;
+                gap: 18px;
+                padding: 48px 0 40px;
+            }
+
+            .hero-visual {
+                min-height: 320px;
+                order: -1;
+            }
+
+            .ring { width: min(100%, 300px); }
+
+            .orbit { transform-origin: 50% 132px; }
+            .orbit.o2 { transform-origin: 50% -126px; }
+
+            .stats {
+                grid-template-columns: repeat(2, 1fr);
+            }
+
+            .main-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 560px) {
+            .page { padding: 24px 18px 40px; }
+
+            .hero-visual { min-height: 260px; }
+            .ring { width: min(100%, 240px); }
+            .check-badge { width: 48px; height: 48px; font-size: 20px; right: 9%; bottom: 12%; }
+            .orbit { transform-origin: 50% 106px; }
+            .orbit.o2 { transform-origin: 50% -100px; }
+
+            .stats { grid-template-columns: 1fr 1fr; gap: 10px; }
+            .stat { padding: 16px; }
+            .stat-value { font-size: 19px; }
+
+            .term-body { font-size: 11.5px; min-height: 340px; }
+            .steps-card { padding: 22px 20px 12px; }
+            h1 { font-size: clamp(34px, 10vw, 46px); }
+            .lead { font-size: 14px; }
+
+            button { padding: 13px 22px; font-size: 13px; }
+            footer { letter-spacing: 0.08em; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: 0.001ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.001ms !important;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="grid-overlay" aria-hidden="true"></div>
+    <canvas id="confetti" aria-hidden="true"></canvas>
+
+    <main class="page">
+        <header class="topbar">
+            <div class="brand">
+                <span class="brand-mark" aria-hidden="true">🐳</span>
+                <span>deploy<b class="brand-dot">.</b>log <b>/</b> first&nbsp;container</span>
+            </div>
+            <div class="run-pill">
+                <span class="pulse" aria-hidden="true"></span>
+                容器运行中 · <span id="uptime">00:00:00</span>
+            </div>
+        </header>
+
+        <section class="hero">
+            <div>
+                <div class="kicker">Deploy #001 · 2026</div>
+                <h1>你的第一个<br /><em>Docker 部署</em><br />成功了。</h1>
+                <p class="lead">
+                    从 <code>docker build</code> 到容器真正跑起来，你把本地那几行代码，
+                    变成了一个可以在任何机器上复现的服务。这一刻，值得被记住。
+                </p>
+                <div class="actions">
+                    <button class="btn-primary" id="replay" type="button">重播部署过程</button>
+                    <button class="btn-ghost" id="celebrate" type="button">再庆祝一次</button>
+                </div>
+            </div>
+
+            <div class="hero-visual">
+                <div class="ring">
+                    <div class="ring-glass">
+                        <span class="whale" aria-hidden="true">🐳</span>
+                        <span class="orbit" aria-hidden="true"></span>
+                        <span class="orbit o2" aria-hidden="true"></span>
+                        <span class="check-badge" aria-label="部署成功">✓</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="stats" aria-label="部署数据">
+            <div class="stat">
+                <div class="stat-label">Build Time</div>
+                <div class="stat-value">12.4 <small>s</small></div>
+            </div>
+            <div class="stat">
+                <div class="stat-label">Image Size</div>
+                <div class="stat-value">24.8 <small>MB</small></div>
+            </div>
+            <div class="stat">
+                <div class="stat-label">Memory</div>
+                <div class="stat-value">8.6 <small>MB</small></div>
+            </div>
+            <div class="stat">
+                <div class="stat-label">Port Mapping</div>
+                <div class="stat-value">8080 <small>→ 80</small></div>
+            </div>
+        </section>
+
+        <section class="main-grid">
+            <!-- 终端 -->
+            <div class="card">
+                <div class="term-bar">
+                    <div class="term-dots" aria-hidden="true">
+                        <span class="dot-red"></span>
+                        <span class="dot-yellow"></span>
+                        <span class="dot-green"></span>
+                    </div>
+                    <span class="term-title">deploy.log — bash</span>
+                    <span class="term-badge">LIVE</span>
+                </div>
+                <div class="term-body" id="term" aria-live="polite" aria-label="部署过程终端输出"></div>
+            </div>
+
+            <!-- 步骤 -->
+            <div class="card steps-card">
+                <div class="card-head">
+                    <h2>部署流水线</h2>
+                    <span>4 / 4 PASSED</span>
+                </div>
+
+                <div class="step">
+                    <div class="step-node" aria-hidden="true">✓</div>
+                    <div class="step-body">
+                        <h3>定义运行环境 <code>Dockerfile</code></h3>
+                        <p>用 nginx:alpine 作为基础镜像，把构建产物复制进容器。一次编写，处处复现。</p>
+                        <div class="step-time">FROM nginx:alpine</div>
+                    </div>
+                </div>
+
+                <div class="step">
+                    <div class="step-node" aria-hidden="true">✓</div>
+                    <div class="step-body">
+                        <h3>构建镜像 <code>docker build</code></h3>
+                        <p>Docker 按层缓存执行指令，8 个步骤全部完成，镜像打包成功。</p>
+                        <div class="step-time">12.4s · 8 / 8 FINISHED</div>
+                    </div>
+                </div>
+
+                <div class="step">
+                    <div class="step-node" aria-hidden="true">✓</div>
+                    <div class="step-body">
+                        <h3>启动容器 <code>docker run</code></h3>
+                        <p>后台运行并将宿主机的 8080 端口映射到容器内的 80 端口。</p>
+                        <div class="step-time">-d · --name my-first-app</div>
+                    </div>
+                </div>
+
+                <div class="step">
+                    <div class="step-node" aria-hidden="true">✓</div>
+                    <div class="step-body">
+                        <h3>访问验证</h3>
+                        <p>浏览器打开 localhost:8080，页面正常返回，容器状态保持运行中。</p>
+                        <div class="http-pill"><span class="pulse" aria-hidden="true"></span>HTTP 200 OK</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <footer>
+            <span>Deployed with <b>Docker</b> · nginx:alpine</span>
+            <span class="footer-tag">一次构建，处处运行。这只是第一个。</span>
+        </footer>
+    </main>
+
+    <script>
+        /* ================= 运行时长 ================= */
+        (function () {
+            const start = Date.now();
+            const el = document.getElementById('uptime');
+            const pad = (n) => String(n).padStart(2, '0');
+
+            setInterval(function () {
+                const t = Math.floor((Date.now() - start) / 1000);
+                el.textContent = pad(Math.floor(t / 3600)) + ':' + pad(Math.floor((t % 3600) / 60)) + ':' + pad(t % 60);
+            }, 1000);
+        })();
+
+        /* ================= 终端动画 ================= */
+        const term = document.getElementById('term');
+        const replayBtn = document.getElementById('replay');
+        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        let runToken = 0;
+
+        const LINES = [
+            { type: 'cmd', segs: [{ t: '$ ', c: 'prompt' }, { t: 'docker build -t my-first-app:v1.0 .', c: 'cmd' }] },
+            { segs: [{ t: '[+] Building 12.4s (8/8) FINISHED', c: 'dim' }] },
+            { segs: [{ t: ' => [internal] load build definition from Dockerfile', c: 'dim' }] },
+            { segs: [{ t: ' => => transferring dockerfile: 486B', c: 'dim' }] },
+            { segs: [{ t: ' => [1/2] FROM docker.io/library/nginx:alpine', c: 'dim' }] },
+            { segs: [{ t: ' => [2/2] COPY ./dist /usr/share/nginx/html', c: 'dim' }] },
+            { segs: [{ t: ' => exporting to image', c: 'dim' }] },
+            { type: 'cmd', segs: [{ t: '$ ', c: 'prompt' }, { t: 'docker run -d -p 8080:80 --name my-first-app my-first-app:v1.0', c: 'cmd' }] },
+            { segs: [{ t: 'd3f4a9c1e7b2', c: 'cyan' }] },
+            { type: 'cmd', segs: [{ t: '$ ', c: 'prompt' }, { t: 'docker ps --filter name=my-first-app', c: 'cmd' }] },
+            { segs: [{ t: 'CONTAINER ID   IMAGE                STATUS         PORTS', c: 'table-head' }] },
+            { segs: [{ t: 'd3f4a9c1e7b2   my-first-app:v1.0    Up 3 seconds   0.0.0.0:8080->80/tcp', c: 'table' }] },
+            { segs: [] },
+            { segs: [{ t: '✓ 部署成功 · 容器已在生产环境运行', c: 'ok' }] }
+        ];
+
+        const cursor = document.createElement('span');
+        cursor.className = 'cursor';
+        cursor.setAttribute('aria-hidden', 'true');
+
+        const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+        function makeLine() {
+            const el = document.createElement('div');
+            el.className = 'term-line';
+            term.appendChild(el);
+            return el;
+        }
+
+        function fillLine(el, segs) {
+            segs.forEach(function (seg) {
+                const span = document.createElement('span');
+                span.className = seg.c || '';
+                span.textContent = seg.t;
+                el.appendChild(span);
+            });
+        }
+
+        async function renderTerminal(token) {
+            term.innerHTML = '';
+            for (const line of LINES) {
+                if (token !== runToken) return;
+                const el = makeLine();
+
+                if (line.type === 'cmd' && !reduceMotion) {
+                    const cursorHere = cursor.cloneNode();
+                    el.appendChild(cursorHere);
+                    for (const seg of line.segs) {
+                        if (token !== runToken) return;
+                        const span = document.createElement('span');
+                        span.className = seg.c || '';
+                        el.insertBefore(span, cursorHere);
+                        for (const ch of seg.t) {
+                            if (token !== runToken) return;
+                            span.textContent += ch;
+                            term.scrollTop = term.scrollHeight;
+                            await sleep(14);
+                        }
+                    }
+                    cursorHere.remove();
+                    term.appendChild(cursor);
+                    term.scrollTop = term.scrollHeight;
+                    await sleep(260);
+                } else {
+                    fillLine(el, line.segs);
+                    term.scrollTop = term.scrollHeight;
+                    await sleep(line.segs.length ? 90 : 40);
+                }
+            }
+
+            if (token !== runToken) return;
+            const last = term.lastElementChild;
+            if (last) last.appendChild(cursor);
+            term.scrollTop = term.scrollHeight;
+        }
+
+        function startTerminal() {
+            runToken += 1;
+            renderTerminal(runToken);
+        }
+
+        replayBtn.addEventListener('click', function () {
+            startTerminal();
+            term.animate(
+                [{ opacity: 0.35 }, { opacity: 1 }],
+                { duration: 400, easing: 'ease-out' }
+            );
+        });
+
+        startTerminal();
+
+        /* ================= 彩带庆祝 ================= */
+        const canvas = document.getElementById('confetti');
+        const ctx = canvas.getContext('2d');
+        const colors = ['#d4a867', '#f3d08a', '#ffffff', '#8b5cf6', '#7dd3fc', '#55efb0'];
+        let particles = [];
+        let rafId = null;
+        let DPR = Math.min(window.devicePixelRatio || 1, 2);
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth * DPR;
+            canvas.height = window.innerHeight * DPR;
+            canvas.style.width = window.innerWidth + 'px';
+            canvas.style.height = window.innerHeight + 'px';
+            ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+        }
+
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        function random(min, max) {
+            return min + Math.random() * (max - min);
+        }
+
+        function spawnRain(count) {
+            const W = window.innerWidth;
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x: random(0, W),
+                    y: random(-window.innerHeight * 0.4, -10),
+                    vx: random(-0.7, 0.7),
+                    vy: random(1.2, 3.4),
+                    gravity: 0.035,
+                    size: random(5, 11),
+                    color: colors[Math.floor(random(0, colors.length))],
+                    rot: random(0, Math.PI * 2),
+                    vr: random(-0.12, 0.12),
+                    life: 1,
+                    decay: random(0.0025, 0.006),
+                    rect: Math.random() > 0.35
+                });
+            }
+            loop();
+        }
+
+        function spawnBurst(count) {
+            const W = window.innerWidth;
+            const H = window.innerHeight;
+            const origins = [
+                { x: 0, y: H, dir: -Math.PI / 3 },
+                { x: W, y: H, dir: -Math.PI * 2 / 3 }
+            ];
+
+            origins.forEach(function (origin) {
+                for (let i = 0; i < count; i++) {
+                    const angle = origin.dir + random(-0.5, 0.5);
+                    const speed = random(7, 19);
+                    particles.push({
+                        x: origin.x,
+                        y: origin.y,
+                        vx: Math.cos(angle) * speed,
+                        vy: Math.sin(angle) * speed,
+                        gravity: 0.22,
+                        size: random(5, 12),
+                        color: colors[Math.floor(random(0, colors.length))],
+                        rot: random(0, Math.PI * 2),
+                        vr: random(-0.2, 0.2),
+                        life: 1,
+                        decay: random(0.006, 0.012),
+                        rect: Math.random() > 0.3
+                    });
+                }
+            });
+            loop();
+        }
+
+        function loop() {
+            if (rafId) return;
+            rafId = requestAnimationFrame(draw);
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+
+            particles = particles.filter(function (p) {
+                p.vy += p.gravity;
+                p.vx *= 0.992;
+                p.x += p.vx;
+                p.y += p.vy;
+                p.rot += p.vr;
+                p.life -= p.decay;
+
+                const alpha = Math.max(0, Math.min(1, p.life));
+                ctx.save();
+                ctx.globalAlpha = alpha;
+                ctx.translate(p.x, p.y);
+                ctx.rotate(p.rot);
+                ctx.fillStyle = p.color;
+
+                if (p.rect) {
+                    ctx.fillRect(-p.size / 2, -p.size / 3, p.size, p.size * 0.62);
+                } else {
+                    ctx.beginPath();
+                    ctx.arc(0, 0, p.size / 2, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.restore();
+
+                return p.life > 0 && p.y < window.innerHeight + 40;
+            });
+
+            if (particles.length) {
+                rafId = requestAnimationFrame(draw);
+            } else {
+                ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+                rafId = null;
+            }
+        }
+
+        if (!reduceMotion) {
+            window.addEventListener('load', function () {
+                setTimeout(function () { spawnRain(120); }, 500);
+            });
+
+            document.getElementById('celebrate').addEventListener('click', function () {
+                spawnBurst(55);
+            });
+        }
+
+        /* ================= 卡片入场 ================= */
+        if (!reduceMotion && 'IntersectionObserver' in window) {
+            const observer = new IntersectionObserver(function (entries) {
+                entries.forEach(function (entry) {
+                    if (entry.isIntersecting) {
+                        entry.target.animate(
+                            [{ opacity: 0, transform: 'translateY(18px)' }, { opacity: 1, transform: 'translateY(0)' }],
+                            { duration: 700, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)', fill: 'both' }
+                        );
+                        observer.unobserve(entry.target);
+                    }
+                });
+            }, { threshold: 0.18 });
+
+            document.querySelectorAll('.stats, .main-grid').forEach(function (el) {
+                observer.observe(el);
+            });
+        }
+    </script>
+</body>
+</html>

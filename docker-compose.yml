@@ -1,0 +1,24 @@
+services:
+  flask:
+    build:
+      context: ./flask-docker
+    container_name: flask-backend
+    networks:
+      - app-net
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:alpine
+    container_name: nginx-proxy
+    ports:
+      - "8081:80"
+    volumes:
+      - ./nginx/conf/default.conf:/etc/nginx/conf.d/default.conf
+      - ./nginx/html:/usr/share/nginx/html
+    depends_on:
+      - flask
+    networks:
+      - app-net
+
+networks:
+  app-net:
